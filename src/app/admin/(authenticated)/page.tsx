@@ -19,7 +19,8 @@ async function getQueueCounts() {
         .eq("status", "pending"),
       supabase
         .from("reviews")
-        .select("*", { count: "exact", head: true })
+        // Not "*": the API roles may not read every column of reviews
+        .select("id", { count: "exact", head: true })
         .eq("status", "pending"),
       supabase
         .from("comments")
