@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/supabase/require-admin";
+import { getPendingReviews } from "@/lib/queries";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import type { Review } from "@/lib/types";
@@ -102,16 +103,8 @@ function StatusBadge({ status }: { status: Review["status"] }) {
 // ----------------------------------------------------------------
 
 export default async function AdminReviewsPage() {
-  const { supabase } = await requireAdmin();
-
-  const { data, count } = await supabase
-    .from("reviews")
-    .select("*", { count: "exact" })
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
-  const reviews: Review[] = (data ?? []) as Review[];
-  const total = count ?? 0;
+  await requireAdmin();
+  const { reviews, total } = await getPendingReviews();
 
   return (
     <div

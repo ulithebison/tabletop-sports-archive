@@ -39,7 +39,7 @@ Key gotcha: `sport` and `type` columns in the DB store **semicolon-separated val
 | Pattern | Notes |
 |---|---|
 | `/games` | `dynamic = "force-dynamic"` — all filters via URL search params |
-| `/games/[id]` | ISR, `revalidate: 3600`; view count incremented via `POST /api/views/[id]` |
+| `/games/[id]` | Rendered per request (reading cookies makes it dynamic, despite `revalidate = 3600`); each render adds 1 view via `incrementViewCount()`. `POST /api/views/[id]` does the same but nothing in the app calls it: don't add a caller, views would count twice |
 | `/browse/sport/[sport]` | Static-ish, reads single sport param |
 | `/admin/*` | Admins only, via `requireAdmin()` in every page, layout and server action (except `/admin/login`) |
 
@@ -50,6 +50,14 @@ An admin is a signed-in user whose ID is in the `public.admins` table. Being sig
 - **Database**: RLS policies for admin reads and writes require `(SELECT public.is_admin())`, see `docs/supabase-admin-migration.sql`. Never add a policy that gives `authenticated` admin rights with `USING (true)`: policies are combined with OR.
 
 `/admin/login` is outside the `(authenticated)` group and must not call `requireAdmin()` (redirect loop). Admins are added by hand in the Supabase SQL Editor; this repo is public, so never commit a real user ID.
+
+### Community Writes
+Visitors can't write to `game_views`, `ratings` and `review_votes` directly, only through database functions (`docs/supabase-community-migration.sql`), called from `src/lib/queries.ts`: `increment_game_view()`, `rate_game()`, `vote_review()`.
+
+- Session IDs (cookies `rating_session`, `vote_session`) work like passwords. Never select or return `session_id`.
+- On `ratings`, `review_votes` and `reviews` only some columns are readable. Always name the columns: `select("*")` fails, also for admins and with `count`. A new column needs a `GRANT SELECT (column)`.
+- `reviews.email` is readable by admins only, via `getPendingReviews()` → `get_reviews_for_admin()`.
+- Blocks marked "Fallback" in `queries.ts` only serve a database without this migration. Remove them, with `isMissingFunction()`, once it has run on the live database.
 
 ### Pages Layout
 Root layout (`src/app/layout.tsx`) wraps all pages with `<Header>` and `<Footer>` and loads Google Fonts as CSS variables.
@@ -68,7 +76,7 @@ Root layout (`src/app/layout.tsx`) wraps all pages with `<Header>` and `<Footer>
 
 **`games` table** (6808 rows, source = `"bgg"` or `"manual"`): `id`, `name`, `sport`, `type`, `year`, `complexity` (`"Simple"/"Medium"/"Complex"/"Expert"`), `playtime`, `players`, `recommended_player_count_min/max`, `thumbnail_url`, `image_url`, `video_url`, `download_1/2/3_name/url`, `average_rating`, `bgg_url`, `publisher_name`, `publisher_website`, `description`, plus many BGG stat fields.
 
-**Community tables** (created via `docs/supabase-migrations.sql`): `game_views`, `ratings`, `reviews`, `game_submissions`, `comments`, `news`. Community content (`reviews`, `game_submissions`) uses `status: "pending" | "approved" | "rejected"` — starts pending, approved via admin.
+**Community tables** (created via `docs/supabase-migrations.sql` and `docs/supabase-review-votes-migration.sql`): `game_views`, `ratings`, `reviews`, `review_votes`, `game_submissions`, `comments`, `news`. Community content (`reviews`, `game_submissions`) uses `status: "pending" | "approved" | "rejected"` — starts pending, approved via admin.
 
 **Pagination**: 48 games per page, server-side via Supabase `.range()`. Never fetch all 6k+ games to the client.
 
@@ -85,6 +93,7 @@ Root layout (`src/app/layout.tsx`) wraps all pages with `<Header>` and `<Footer>
 - URL IDs are **numeric** (`/games/123`), no slugs
 - Image CDN: `cf.geekdo-images.com` (configured in `next.config.*`)
 - New DB tables → Supabase SQL editor only (no ORM migrations)
+- The service role key bypasses all policies. It is only for the local import script (`scripts/bgg_pipeline/`, git-ignored) and belongs in that folder's `.env`, never in the web app
 - Use `next/image` for all game images
 - ISR pages export `export const revalidate = 3600`
 - Dynamic pages (with user-specific filters) export `export const dynamic = "force-dynamic"`

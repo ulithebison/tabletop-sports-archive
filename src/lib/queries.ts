@@ -1,5 +1,5 @@
 import { createClient } from "./supabase/server";
-import type { Game, GameFilters, PaginatedResult, Review, GameSubmission, NewsItem, BlogPost, Comment } from "./types";
+import type { Game, GameFilters, PaginatedResult, Review, AdminReview, GameSubmission, NewsItem, BlogPost, Comment } from "./types";
 
 const PER_PAGE = 48;
 
@@ -10,6 +10,18 @@ const PER_PAGE = 48;
  */
 function quoteFilterValue(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&")}"`;
+}
+
+/**
+ * True if the database function does not exist (yet), i.e.
+ * docs/supabase-community-migration.sql has not been run. The callers then use
+ * the old direct table access, so the code can be deployed before the SQL runs.
+ *
+ * TEMPORARY: once the migration has run on the live database, delete this and
+ * every block marked "Fallback". They can't write anything after it anyway.
+ */
+function isMissingFunction(error: { code: string }): boolean {
+  return error.code === "PGRST202";
 }
 
 // ================================================================
@@ -434,25 +446,27 @@ export async function getRecentGames(limit = 48): Promise<Game[]> {
 // VIEW COUNTS
 // ================================================================
 
+/** Adds 1 to a game's view count. Throws if the count could not be saved. */
 export async function incrementViewCount(gameId: number): Promise<void> {
   const supabase = await createClient();
-  // Try to update existing row first
+  const { error } = await supabase.rpc("increment_game_view", { p_game_id: gameId });
+  if (!error) return;
+  if (!isMissingFunction(error)) throw error;
+
+  // Fallback, see isMissingFunction()
   const { data: existing } = await supabase
     .from("game_views")
     .select("view_count")
     .eq("game_id", gameId)
-    .single();
+    .maybeSingle();
 
-  if (existing) {
-    await supabase
-      .from("game_views")
-      .update({ view_count: existing.view_count + 1 })
-      .eq("game_id", gameId);
-  } else {
-    await supabase
-      .from("game_views")
-      .insert({ game_id: gameId, view_count: 1 });
-  }
+  const { error: writeError } = existing
+    ? await supabase
+        .from("game_views")
+        .update({ view_count: existing.view_count + 1 })
+        .eq("game_id", gameId)
+    : await supabase.from("game_views").insert({ game_id: gameId, view_count: 1 });
+  if (writeError) throw writeError;
 }
 
 export async function getTopGames(limit = 8): Promise<(Game & { view_count: number })[]> {
@@ -497,15 +511,43 @@ export async function getGameRating(gameId: number): Promise<{ avg: number; coun
   };
 }
 
+/** Creates or changes this session's rating. Throws if it could not be saved. */
+export async function rateGame(gameId: number, sessionId: string, stars: number): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("rate_game", {
+    p_game_id: gameId,
+    p_session_id: sessionId,
+    p_stars: stars,
+  });
+  if (!error) return;
+  if (!isMissingFunction(error)) throw error;
+
+  // Fallback, see isMissingFunction()
+  const { data: existing } = await supabase
+    .from("ratings")
+    .select("id")
+    .eq("game_id", gameId)
+    .eq("session_id", sessionId)
+    .maybeSingle();
+
+  const { error: writeError } = existing
+    ? await supabase.from("ratings").update({ stars }).eq("id", existing.id)
+    : await supabase
+        .from("ratings")
+        .insert({ game_id: gameId, session_id: sessionId, stars });
+  if (writeError) throw writeError;
+}
+
 // ================================================================
 // REVIEWS
 // ================================================================
 
 export async function getApprovedReviews(gameId: number): Promise<Review[]> {
   const supabase = await createClient();
+  // Name the columns: the API roles may not read `email`, so "*" fails.
   const { data } = await supabase
     .from("reviews")
-    .select("*")
+    .select("id, game_id, author, body, stars, status, created_at")
     .eq("game_id", gameId)
     .eq("status", "approved")
     .order("created_at", { ascending: false });
@@ -513,15 +555,28 @@ export async function getApprovedReviews(gameId: number): Promise<Review[]> {
   return (data ?? []) as Review[];
 }
 
-export async function getPendingReviews(): Promise<Review[]> {
+/**
+ * Pending reviews including the reviewer's email. Call requireAdmin() first;
+ * the database returns no rows to anyone who is not an admin.
+ */
+export async function getPendingReviews(): Promise<{ reviews: AdminReview[]; total: number }> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("reviews")
-    .select("*")
+  let { data, count, error } = await supabase
+    .rpc("get_reviews_for_admin", {}, { count: "exact" })
     .eq("status", "pending")
     .order("created_at", { ascending: false });
 
-  return (data ?? []) as Review[];
+  // Fallback, see isMissingFunction()
+  if (error && isMissingFunction(error)) {
+    ({ data, count, error } = await supabase
+      .from("reviews")
+      .select("*", { count: "exact" })
+      .eq("status", "pending")
+      .order("created_at", { ascending: false }));
+  }
+  if (error) throw new Error(`Loading pending reviews failed: ${error.message}`);
+
+  return { reviews: (data ?? []) as AdminReview[], total: count ?? 0 };
 }
 
 // ================================================================
@@ -549,6 +604,41 @@ export async function getReviewVoteScores(
   }
 
   return scores;
+}
+
+/**
+ * Creates or changes this session's vote; the same vote again removes it.
+ * Throws if the vote could not be saved.
+ */
+export async function voteOnReview(
+  reviewId: number,
+  sessionId: string,
+  vote: 1 | -1
+): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("vote_review", {
+    p_review_id: reviewId,
+    p_session_id: sessionId,
+    p_vote: vote,
+  });
+  if (!error) return;
+  if (!isMissingFunction(error)) throw error;
+
+  // Fallback, see isMissingFunction()
+  const { data: existing } = await supabase
+    .from("review_votes")
+    .select("id, vote")
+    .eq("review_id", reviewId)
+    .eq("session_id", sessionId)
+    .maybeSingle();
+
+  const votes = supabase.from("review_votes");
+  const { error: writeError } = !existing
+    ? await votes.insert({ review_id: reviewId, session_id: sessionId, vote })
+    : existing.vote === vote
+      ? await votes.delete().eq("id", existing.id)
+      : await votes.update({ vote }).eq("id", existing.id);
+  if (writeError) throw writeError;
 }
 
 // ================================================================

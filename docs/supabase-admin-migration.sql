@@ -64,6 +64,11 @@ GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
 -- ----------------------------------------------------------------
 
 -- games
+-- The first three were found in the live database but were in no SQL file.
+DROP POLICY IF EXISTS "Anon insert games" ON public.games;
+DROP POLICY IF EXISTS "Auth update games" ON public.games;
+DROP POLICY IF EXISTS "Auth delete games" ON public.games;
+
 DROP POLICY IF EXISTS "games_authenticated_insert" ON public.games;
 DROP POLICY IF EXISTS "games_admin_insert" ON public.games;
 CREATE POLICY "games_admin_insert"

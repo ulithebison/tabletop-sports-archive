@@ -95,11 +95,15 @@ export interface Review {
   id: number;
   game_id: number;
   author: string;
-  email: string | null;
   body: string;
   stars: number | null; // 1–5
   status: "pending" | "approved" | "rejected";
   created_at: string;
+}
+
+// `email` is only readable by admins, via getPendingReviews()
+export interface AdminReview extends Review {
+  email: string | null;
 }
 
 export interface GameSubmission {

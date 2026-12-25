@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { getReviewVoteScores, voteOnReview } from "@/lib/queries";
 
 const COOKIE_NAME = "vote_session";
 
@@ -34,47 +34,10 @@ export async function POST(req: NextRequest) {
     }
 
     const sessionId = await getOrCreateSession();
-    const supabase = await createClient();
-
-    // Check for existing vote
-    const { data: existing } = await supabase
-      .from("review_votes")
-      .select("id, vote")
-      .eq("review_id", reviewId)
-      .eq("session_id", sessionId)
-      .single();
-
-    if (existing) {
-      if (existing.vote === vote) {
-        // Same vote again → remove it (toggle off)
-        await supabase.from("review_votes").delete().eq("id", existing.id);
-      } else {
-        // Different vote → update
-        await supabase
-          .from("review_votes")
-          .update({ vote })
-          .eq("id", existing.id);
-      }
-    } else {
-      // New vote
-      const { error } = await supabase.from("review_votes").insert({
-        review_id: reviewId,
-        session_id: sessionId,
-        vote,
-      });
-      if (error) throw error;
-    }
+    await voteOnReview(reviewId, sessionId, vote);
 
     // Return updated score
-    const { data: votes } = await supabase
-      .from("review_votes")
-      .select("vote")
-      .eq("review_id", reviewId);
-
-    const score = (votes ?? []).reduce(
-      (sum: number, v: { vote: number }) => sum + v.vote,
-      0
-    );
+    const { [reviewId]: score } = await getReviewVoteScores([reviewId]);
 
     return NextResponse.json({ success: true, score });
   } catch {
