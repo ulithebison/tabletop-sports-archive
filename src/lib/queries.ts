@@ -3,6 +3,15 @@ import type { Game, GameFilters, PaginatedResult, Review, GameSubmission, NewsIt
 
 const PER_PAGE = 48;
 
+/**
+ * Double-quote a value for use inside a PostgREST `.or()` filter string.
+ * Unquoted commas and parentheses are read as filter syntax and break the query.
+ * Put `%` wildcards inside the value: `name.ilike.${quoteFilterValue(`%${term}%`)}`.
+ */
+function quoteFilterValue(value: string): string {
+  return `"${value.replace(/[\\"]/g, "\\$&")}"`;
+}
+
 // ================================================================
 // GAME QUERIES
 // ================================================================
@@ -25,20 +34,20 @@ export async function getGames(filters: GameFilters = {}): Promise<PaginatedResu
   if (filters.sport) {
     const sportList = filters.sport.split(",").map((s) => s.trim()).filter(Boolean);
     const orParts = sportList.flatMap((s) => [
-      `sport.eq.${s}`,
-      `sport.ilike.${s};%`,
-      `sport.ilike.%; ${s}`,
-      `sport.ilike.%; ${s};%`,
+      `sport.eq.${quoteFilterValue(s)}`,
+      `sport.ilike.${quoteFilterValue(`${s};%`)}`,
+      `sport.ilike.${quoteFilterValue(`%; ${s}`)}`,
+      `sport.ilike.${quoteFilterValue(`%; ${s};%`)}`,
     ]);
     query = query.or(orParts.join(","));
   }
   if (filters.type) {
     const typeList = filters.type.split(",").map((t) => t.trim()).filter(Boolean);
     const orParts = typeList.flatMap((t) => [
-      `type.eq.${t}`,
-      `type.ilike.${t};%`,
-      `type.ilike.%; ${t}`,
-      `type.ilike.%; ${t};%`,
+      `type.eq.${quoteFilterValue(t)}`,
+      `type.ilike.${quoteFilterValue(`${t};%`)}`,
+      `type.ilike.${quoteFilterValue(`%; ${t}`)}`,
+      `type.ilike.${quoteFilterValue(`%; ${t};%`)}`,
     ]);
     query = query.or(orParts.join(","));
   }
@@ -65,7 +74,12 @@ export async function getGames(filters: GameFilters = {}): Promise<PaginatedResu
   }
   if (filters.designer) {
     const d = filters.designer;
-    query = query.or(`authors.eq.${d},authors.ilike.${d};%,authors.ilike.%; ${d},authors.ilike.%; ${d};%`);
+    query = query.or([
+      `authors.eq.${quoteFilterValue(d)}`,
+      `authors.ilike.${quoteFilterValue(`${d};%`)}`,
+      `authors.ilike.${quoteFilterValue(`%; ${d}`)}`,
+      `authors.ilike.${quoteFilterValue(`%; ${d};%`)}`,
+    ].join(","));
   }
   if (filters.playtimeRange) {
     const pattern = PLAYTIME_PATTERNS[filters.playtimeRange];
@@ -128,7 +142,12 @@ export async function getRelatedGames(sport: string, excludeId: number): Promise
   const { data } = await supabase
     .from("games")
     .select("id, name, sport, type, year, thumbnail_url, average_rating")
-    .or(`sport.eq.${sport},sport.ilike.${sport};%,sport.ilike.%; ${sport},sport.ilike.%; ${sport};%`)
+    .or([
+      `sport.eq.${quoteFilterValue(sport)}`,
+      `sport.ilike.${quoteFilterValue(`${sport};%`)}`,
+      `sport.ilike.${quoteFilterValue(`%; ${sport}`)}`,
+      `sport.ilike.${quoteFilterValue(`%; ${sport};%`)}`,
+    ].join(","))
     .neq("id", excludeId)
     .limit(6);
 
@@ -253,7 +272,12 @@ export async function getDesignerStats(
     const { data } = await supabase
       .from("games")
       .select("sport, type, year")
-      .or(`authors.eq.${name},authors.ilike.${name};%,authors.ilike.%; ${name},authors.ilike.%; ${name};%`)
+      .or([
+        `authors.eq.${quoteFilterValue(name)}`,
+        `authors.ilike.${quoteFilterValue(`${name};%`)}`,
+        `authors.ilike.${quoteFilterValue(`%; ${name}`)}`,
+        `authors.ilike.${quoteFilterValue(`%; ${name};%`)}`,
+      ].join(","))
       .range(offset, offset + BATCH - 1);
 
     if (!data || data.length === 0) break;
@@ -313,7 +337,12 @@ export async function getSportStats(sport: string): Promise<{
   topRated: Game[];
 }> {
   const supabase = await createClient();
-  const orFilter = `sport.eq.${sport},sport.ilike.${sport};%,sport.ilike.%; ${sport},sport.ilike.%; ${sport};%`;
+  const orFilter = [
+    `sport.eq.${quoteFilterValue(sport)}`,
+    `sport.ilike.${quoteFilterValue(`${sport};%`)}`,
+    `sport.ilike.${quoteFilterValue(`%; ${sport}`)}`,
+    `sport.ilike.${quoteFilterValue(`%; ${sport};%`)}`,
+  ].join(",");
 
   // Fetch all rows for this sport (just the columns we need for stats)
   const BATCH = 1000;
@@ -637,7 +666,7 @@ export async function searchGames(
   limit = 8
 ): Promise<{ id: number; name: string; sport: string | null; year: number | null; thumbnail_url: string | null }[]> {
   const supabase = await createClient();
-  const pattern = `%${term}%`;
+  const pattern = quoteFilterValue(`%${term}%`);
   const { data } = await supabase
     .from("games")
     .select("id, name, sport, year, thumbnail_url")
