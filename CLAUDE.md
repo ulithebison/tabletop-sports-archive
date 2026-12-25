@@ -57,7 +57,6 @@ Visitors can't write to `game_views`, `ratings` and `review_votes` directly, onl
 - Session IDs (cookies `rating_session`, `vote_session`) work like passwords. Never select or return `session_id`.
 - On `ratings`, `review_votes` and `reviews` only some columns are readable. Always name the columns: `select("*")` fails, also for admins and with `count`. A new column needs a `GRANT SELECT (column)`.
 - `reviews.email` is readable by admins only, via `getPendingReviews()` → `get_reviews_for_admin()`.
-- Blocks marked "Fallback" in `queries.ts` only serve a database without this migration. Remove them, with `isMissingFunction()`, once it has run on the live database.
 
 ### Pages Layout
 Root layout (`src/app/layout.tsx`) wraps all pages with `<Header>` and `<Footer>` and loads Google Fonts as CSS variables.

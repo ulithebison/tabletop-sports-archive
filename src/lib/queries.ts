@@ -12,18 +12,6 @@ function quoteFilterValue(value: string): string {
   return `"${value.replace(/[\\"]/g, "\\$&")}"`;
 }
 
-/**
- * True if the database function does not exist (yet), i.e.
- * docs/supabase-community-migration.sql has not been run. The callers then use
- * the old direct table access, so the code can be deployed before the SQL runs.
- *
- * TEMPORARY: once the migration has run on the live database, delete this and
- * every block marked "Fallback". They can't write anything after it anyway.
- */
-function isMissingFunction(error: { code: string }): boolean {
-  return error.code === "PGRST202";
-}
-
 // ================================================================
 // GAME QUERIES
 // ================================================================
@@ -450,23 +438,7 @@ export async function getRecentGames(limit = 48): Promise<Game[]> {
 export async function incrementViewCount(gameId: number): Promise<void> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("increment_game_view", { p_game_id: gameId });
-  if (!error) return;
-  if (!isMissingFunction(error)) throw error;
-
-  // Fallback, see isMissingFunction()
-  const { data: existing } = await supabase
-    .from("game_views")
-    .select("view_count")
-    .eq("game_id", gameId)
-    .maybeSingle();
-
-  const { error: writeError } = existing
-    ? await supabase
-        .from("game_views")
-        .update({ view_count: existing.view_count + 1 })
-        .eq("game_id", gameId)
-    : await supabase.from("game_views").insert({ game_id: gameId, view_count: 1 });
-  if (writeError) throw writeError;
+  if (error) throw error;
 }
 
 export async function getTopGames(limit = 8): Promise<(Game & { view_count: number })[]> {
@@ -519,23 +491,7 @@ export async function rateGame(gameId: number, sessionId: string, stars: number)
     p_session_id: sessionId,
     p_stars: stars,
   });
-  if (!error) return;
-  if (!isMissingFunction(error)) throw error;
-
-  // Fallback, see isMissingFunction()
-  const { data: existing } = await supabase
-    .from("ratings")
-    .select("id")
-    .eq("game_id", gameId)
-    .eq("session_id", sessionId)
-    .maybeSingle();
-
-  const { error: writeError } = existing
-    ? await supabase.from("ratings").update({ stars }).eq("id", existing.id)
-    : await supabase
-        .from("ratings")
-        .insert({ game_id: gameId, session_id: sessionId, stars });
-  if (writeError) throw writeError;
+  if (error) throw error;
 }
 
 // ================================================================
@@ -561,19 +517,10 @@ export async function getApprovedReviews(gameId: number): Promise<Review[]> {
  */
 export async function getPendingReviews(): Promise<{ reviews: AdminReview[]; total: number }> {
   const supabase = await createClient();
-  let { data, count, error } = await supabase
+  const { data, count, error } = await supabase
     .rpc("get_reviews_for_admin", {}, { count: "exact" })
     .eq("status", "pending")
     .order("created_at", { ascending: false });
-
-  // Fallback, see isMissingFunction()
-  if (error && isMissingFunction(error)) {
-    ({ data, count, error } = await supabase
-      .from("reviews")
-      .select("*", { count: "exact" })
-      .eq("status", "pending")
-      .order("created_at", { ascending: false }));
-  }
   if (error) throw new Error(`Loading pending reviews failed: ${error.message}`);
 
   return { reviews: (data ?? []) as AdminReview[], total: count ?? 0 };
@@ -621,24 +568,7 @@ export async function voteOnReview(
     p_session_id: sessionId,
     p_vote: vote,
   });
-  if (!error) return;
-  if (!isMissingFunction(error)) throw error;
-
-  // Fallback, see isMissingFunction()
-  const { data: existing } = await supabase
-    .from("review_votes")
-    .select("id, vote")
-    .eq("review_id", reviewId)
-    .eq("session_id", sessionId)
-    .maybeSingle();
-
-  const votes = supabase.from("review_votes");
-  const { error: writeError } = !existing
-    ? await votes.insert({ review_id: reviewId, session_id: sessionId, vote })
-    : existing.vote === vote
-      ? await votes.delete().eq("id", existing.id)
-      : await votes.update({ vote }).eq("id", existing.id);
-  if (writeError) throw writeError;
+  if (error) throw error;
 }
 
 // ================================================================
