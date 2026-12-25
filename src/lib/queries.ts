@@ -1,7 +1,11 @@
+import { notFound } from "next/navigation";
 import { createClient } from "./supabase/server";
 import type { Game, GameFilters, PaginatedResult, Review, AdminReview, GameSubmission, NewsItem, BlogPost, Comment } from "./types";
 
 const PER_PAGE = 48;
+
+/** Largest value of the Postgres type `integer`, used by `games.id`. */
+const MAX_INT = 2147483647;
 
 /**
  * Double-quote a value for use inside a PostgREST `.or()` filter string.
@@ -23,6 +27,11 @@ const PLAYTIME_PATTERNS: Record<string, string> = {
   long:   "^(1[2-9][0-9]|[2-9][0-9]{2}|[0-9]{4,})([ -])",              // first num ≥ 120
 };
 
+/**
+ * One page of games. Responds with a 404 if the page number is past the end.
+ * Any other database error is thrown and stays a 500, so an outage never tells
+ * Google that pages are gone.
+ */
 export async function getGames(filters: GameFilters = {}): Promise<PaginatedResult<Game>> {
   const supabase = await createClient();
   const page = filters.page ?? 1;
@@ -103,7 +112,11 @@ export async function getGames(filters: GameFilters = {}): Promise<PaginatedResu
 
   const { data, error, count } = await query;
 
+  // PGRST103 = requested range not satisfiable. If the offset is exactly the
+  // number of games, there is no error, only an empty result.
+  if (error?.code === "PGRST103") notFound();
   if (error) throw error;
+  if (page > 1 && data.length === 0) notFound();
 
   // Map total_views from the view into view_count field
   const items = ((data ?? []) as Record<string, unknown>[]).map((row) => {
@@ -125,16 +138,20 @@ export async function getGames(filters: GameFilters = {}): Promise<PaginatedResu
   };
 }
 
+/** Null if there is no such game. Throws on database errors, see getGames(). */
 export async function getGame(id: number): Promise<Game | null> {
+  // The database rejects these with an error, but they are just unknown games.
+  if (!Number.isInteger(id) || Math.abs(id) > MAX_INT) return null;
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("games")
     .select("*")
     .eq("id", id)
-    .single();
+    .maybeSingle();
 
-  if (error) return null;
-  return data as Game;
+  if (error) throw error;
+  return data as Game | null;
 }
 
 export async function getRelatedGames(sport: string, excludeId: number): Promise<Game[]> {
@@ -655,6 +672,7 @@ export async function getBlogPosts(limit?: number): Promise<BlogPost[]> {
   return (data ?? []) as BlogPost[];
 }
 
+/** Null if there is no such published post. Throws on database errors, see getGames(). */
 export async function getBlogPost(slug: string): Promise<BlogPost | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -662,10 +680,10 @@ export async function getBlogPost(slug: string): Promise<BlogPost | null> {
     .select("*")
     .eq("slug", slug)
     .eq("status", "published")
-    .single();
+    .maybeSingle();
 
-  if (error) return null;
-  return data as BlogPost;
+  if (error) throw error;
+  return data as BlogPost | null;
 }
 
 export async function getBlogPostCount(): Promise<number> {

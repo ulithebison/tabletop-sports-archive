@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getGames, getDesignerStats } from "@/lib/queries";
-import { getSportColor } from "@/lib/utils";
+import { getSportColor, parsePage } from "@/lib/utils";
 import { GameCard } from "@/components/games/GameCard";
 import { Pagination } from "@/components/games/Pagination";
 import type { Game } from "@/lib/types";
@@ -19,7 +19,7 @@ export async function generateMetadata({
 }: DesignerPageProps): Promise<Metadata> {
   const { designer } = await params;
   const { page: pageParam } = await searchParams;
-  const pageNum = Number(pageParam) > 1 ? Number(pageParam) : 1;
+  const pageNum = parsePage(pageParam);
   const canonicalPath = `/designers/${encodeURIComponent(decodeURIComponent(designer))}${pageNum > 1 ? `?page=${pageNum}` : ""}`;
   const name = decodeURIComponent(designer);
   return {
@@ -39,7 +39,7 @@ export default async function DesignerDetailPage({
   const { page: pageParam } = await searchParams;
 
   const name = decodeURIComponent(rawDesigner);
-  const page = pageParam ? Math.max(1, parseInt(pageParam, 10)) : 1;
+  const page = parsePage(pageParam);
 
   const [{ data: games, count, perPage, totalPages }, stats] =
     await Promise.all([

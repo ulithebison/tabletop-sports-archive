@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getGames, getSportStats } from "@/lib/queries";
-import { getSportColor, complexityClass } from "@/lib/utils";
+import { getSportColor, complexityClass, parsePage } from "@/lib/utils";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { GameCard } from "@/components/games/GameCard";
 import { Pagination } from "@/components/games/Pagination";
@@ -21,7 +21,7 @@ export async function generateMetadata({
 }: SportGamesPageProps): Promise<Metadata> {
   const { sport } = await params;
   const { page: pageParam } = await searchParams;
-  const pageNum = Number(pageParam) > 1 ? Number(pageParam) : 1;
+  const pageNum = parsePage(pageParam);
   const canonicalPath = `/browse/sport/${encodeURIComponent(decodeURIComponent(sport))}${pageNum > 1 ? `?page=${pageNum}` : ""}`;
   const sportName = decodeURIComponent(sport);
   const desc = `Browse all ${sportName} tabletop games — board games, dice games, card games, and simulations. Discover top-rated titles, stats, and more.`;
@@ -47,7 +47,7 @@ export default async function SportGamesPage({
   const { page: pageParam } = await searchParams;
 
   const sport = decodeURIComponent(rawSport);
-  const page = pageParam ? Math.max(1, parseInt(pageParam, 10)) : 1;
+  const page = parsePage(pageParam);
 
   const [
     { data: games, count, perPage, totalPages },

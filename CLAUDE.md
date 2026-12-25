@@ -43,6 +43,8 @@ Key gotcha: `sport` and `type` columns in the DB store **semicolon-separated val
 | `/browse/sport/[sport]` | Static-ish, reads single sport param |
 | `/admin/*` | Admins only, via `requireAdmin()` in every page, layout and server action (except `/admin/login`) |
 
+**No `loading.tsx` at the root or above public pages.** It makes the server send a "Loading…" shell first: content arrives in a hidden div, unknown games return 200 instead of 404, and Google misses the canonical. Use a local `<Suspense>` instead; under `/fdf` or `/admin` a `loading.tsx` is fine. `htmlLimitedBots` in `next.config.ts` keeps metadata in `<head>` and belongs to the same fix.
+
 ### Admin Auth
 An admin is a signed-in user whose ID is in the `public.admins` table. Being signed in is not enough. There is no middleware; access is enforced twice:
 

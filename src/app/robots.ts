@@ -6,7 +6,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/api"],
+      // /submit/review/: one noindex form per game (~6,800), wastes crawl budget
+      disallow: ["/admin", "/api", "/submit/review/"],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

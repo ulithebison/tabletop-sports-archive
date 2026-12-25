@@ -146,3 +146,13 @@ export function complexityClass(c: string | null | undefined): string {
     default:        return "badge-medium";
   }
 }
+
+/**
+ * Page number from the `?page=` URL parameter. Anything that is not a positive
+ * whole number counts as page 1. Capped so the row offset can't overflow in the
+ * database; a page that high does not exist and gets a 404 from getGames().
+ */
+export function parsePage(value: string | string[] | undefined): number {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return 1;
+  return Math.min(Math.max(1, Number(value)), 1_000_000);
+}
