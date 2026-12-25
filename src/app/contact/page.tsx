@@ -4,9 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { CheckCircle, Loader2, AlertCircle, Mail } from "lucide-react";
 // ----------------------------------------------------------------
-// Note: metadata is handled by the parent layout's title template.
-// If you need
-// per-page meta for this route, move the page to a server wrapper.
+// Note: metadata lives in ./layout.tsx because this is a client component.
 // ----------------------------------------------------------------
 
 interface ContactForm {
