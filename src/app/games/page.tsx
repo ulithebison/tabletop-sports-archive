@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { getGames, getSports, getTypes } from "@/lib/queries";
+import { parsePage } from "@/lib/utils";
 import { GameCard } from "@/components/games/GameCard";
 import { GameListItem } from "@/components/games/GameListItem";
 import { GameFilters } from "@/components/games/GameFilters";
@@ -74,7 +75,7 @@ export default async function GamesPage({ searchParams }: GamesPageProps) {
     yearMax: params.yearMax ? Number(params.yearMax) : undefined,
     search: params.search,
     sort: (params.sort as "name" | "year_desc" | "views") || "name",
-    page: params.page ? Number(params.page) : 1,
+    page: parsePage(params.page),
     players: params.players || undefined,
     playtimeRange: params.playtimeRange,
   };

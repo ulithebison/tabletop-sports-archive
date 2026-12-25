@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getGames } from "@/lib/queries";
+import { parsePage } from "@/lib/utils";
 import { GameCard } from "@/components/games/GameCard";
 import { Pagination } from "@/components/games/Pagination";
 import type { Game } from "@/lib/types";
@@ -18,7 +19,7 @@ export async function generateMetadata({
 }: TypeGamesPageProps): Promise<Metadata> {
   const { type } = await params;
   const { page: pageParam } = await searchParams;
-  const pageNum = Number(pageParam) > 1 ? Number(pageParam) : 1;
+  const pageNum = parsePage(pageParam);
   const canonicalPath = `/browse/type/${encodeURIComponent(decodeURIComponent(type))}${pageNum > 1 ? `?page=${pageNum}` : ""}`;
   const typeName = decodeURIComponent(type);
   return {
@@ -38,7 +39,7 @@ export default async function TypeGamesPage({
   const { page: pageParam } = await searchParams;
 
   const type = decodeURIComponent(rawType);
-  const page = pageParam ? Math.max(1, parseInt(pageParam, 10)) : 1;
+  const page = parsePage(pageParam);
 
   const { data: games, count, perPage, totalPages } = await getGames({
     type,
