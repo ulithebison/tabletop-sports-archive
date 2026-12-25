@@ -189,7 +189,8 @@ export default async function GameOGImage({
                   color: "#a09888",
                 }}
               >
-                {game.year}
+                {/* Must be a string: the image renderer rejects numbers here */}
+                {String(game.year)}
               </div>
             )}
           </div>
