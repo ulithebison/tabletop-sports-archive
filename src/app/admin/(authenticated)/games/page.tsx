@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 import { revalidatePath } from "next/cache";
 import type { GameSubmission } from "@/lib/types";
 import { Gamepad2, Inbox } from "lucide-react";
@@ -16,7 +16,7 @@ export const metadata = {
 
 async function approveSubmission(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   // 1. Fetch the full submission
   const { data: submission, error: fetchError } = await supabase
@@ -75,7 +75,7 @@ async function approveSubmission(id: number) {
 
 async function rejectSubmission(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   await supabase
     .from("game_submissions")
     .update({ status: "rejected" })
@@ -89,6 +89,7 @@ async function updateSubmission(
   data: Partial<GameSubmission>
 ): Promise<{ error?: string }> {
   "use server";
+  const { supabase } = await requireAdmin();
   // Only allow updating game-related fields
   const allowed: (keyof GameSubmission)[] = [
     "name",
@@ -112,7 +113,6 @@ async function updateSubmission(
     }
   }
 
-  const supabase = await createClient();
   const { error } = await supabase
     .from("game_submissions")
     .update(sanitized)
@@ -172,7 +172,7 @@ function StatusBadge({ status }: { status: GameSubmission["status"] }) {
 // ----------------------------------------------------------------
 
 export default async function AdminGamesPage() {
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   const { data, count } = await supabase
     .from("game_submissions")

@@ -41,10 +41,15 @@ Key gotcha: `sport` and `type` columns in the DB store **semicolon-separated val
 | `/games` | `dynamic = "force-dynamic"` — all filters via URL search params |
 | `/games/[id]` | ISR, `revalidate: 3600`; view count incremented via `POST /api/views/[id]` |
 | `/browse/sport/[sport]` | Static-ish, reads single sport param |
-| `/admin/*` | Auth-guarded in `src/app/admin/layout.tsx` via `supabase.auth.getUser()` |
+| `/admin/*` | Admins only, via `requireAdmin()` in every page, layout and server action (except `/admin/login`) |
 
 ### Admin Auth
-`src/app/admin/layout.tsx` checks `supabase.auth.getUser()` server-side and redirects to `/admin/login` if unauthenticated. No middleware — auth is enforced per layout.
+An admin is a signed-in user whose ID is in the `public.admins` table. Being signed in is not enough. There is no middleware; access is enforced twice:
+
+- **Code**: `requireAdmin()` in `src/lib/supabase/require-admin.ts` (`auth.getUser()` + `is_admin()` RPC) returns `{ supabase, user }` or redirects to `/admin/login`. Call it first in every page and layout under `src/app/admin/(authenticated)/` and in every admin server action, including inline ones. The layout check does not protect pages or actions.
+- **Database**: RLS policies for admin reads and writes require `(SELECT public.is_admin())`, see `docs/supabase-admin-migration.sql`. Never add a policy that gives `authenticated` admin rights with `USING (true)`: policies are combined with OR.
+
+`/admin/login` is outside the `(authenticated)` group and must not call `requireAdmin()` (redirect loop). Admins are added by hand in the Supabase SQL Editor; this repo is public, so never commit a real user ID.
 
 ### Pages Layout
 Root layout (`src/app/layout.tsx`) wraps all pages with `<Header>` and `<Footer>` and loads Google Fonts as CSS variables.

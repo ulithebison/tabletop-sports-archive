@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import type { Review } from "@/lib/types";
@@ -16,7 +16,7 @@ export const metadata = {
 
 async function approveReview(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   await supabase.from("reviews").update({ status: "approved" }).eq("id", id);
   revalidatePath("/admin/reviews");
   revalidatePath("/admin");
@@ -24,7 +24,7 @@ async function approveReview(id: number) {
 
 async function rejectReview(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   await supabase.from("reviews").update({ status: "rejected" }).eq("id", id);
   revalidatePath("/admin/reviews");
   revalidatePath("/admin");
@@ -102,7 +102,7 @@ function StatusBadge({ status }: { status: Review["status"] }) {
 // ----------------------------------------------------------------
 
 export default async function AdminReviewsPage() {
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   const { data, count } = await supabase
     .from("reviews")
@@ -310,6 +310,7 @@ export default async function AdminReviewsPage() {
                           <form
                             action={async () => {
                               "use server";
+                              await requireAdmin();
                               await approveReview(review.id);
                             }}
                           >
@@ -330,6 +331,7 @@ export default async function AdminReviewsPage() {
                           <form
                             action={async () => {
                               "use server";
+                              await requireAdmin();
                               await rejectReview(review.id);
                             }}
                           >
