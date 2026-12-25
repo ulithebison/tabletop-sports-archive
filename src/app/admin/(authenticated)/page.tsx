@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 import Link from "next/link";
 import { Gamepad2, Star, ArrowRight, Clock, MessageCircle, Newspaper } from "lucide-react";
 
@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 async function getQueueCounts() {
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   const [{ count: pendingGames }, { count: pendingReviews }, { count: totalComments }] =
     await Promise.all([
@@ -34,6 +34,7 @@ async function getQueueCounts() {
 }
 
 export default async function AdminDashboardPage() {
+  await requireAdmin();
   const { pendingGames, pendingReviews, totalComments } = await getQueueCounts();
 
   const totalPending = pendingGames + pendingReviews;

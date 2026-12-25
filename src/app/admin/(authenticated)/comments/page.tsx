@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import type { Comment } from "@/lib/types";
@@ -16,7 +16,7 @@ export const metadata = {
 
 async function deleteComment(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   await supabase.from("comments").delete().eq("id", id);
   revalidatePath("/admin/comments");
   revalidatePath("/admin");
@@ -39,7 +39,7 @@ function formatDate(iso: string): string {
 // ----------------------------------------------------------------
 
 export default async function AdminCommentsPage() {
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   const { data, count } = await supabase
     .from("comments")
@@ -239,6 +239,7 @@ export default async function AdminCommentsPage() {
                         <form
                           action={async () => {
                             "use server";
+                            await requireAdmin();
                             await deleteComment(comment.id);
                           }}
                         >

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 import { revalidatePath } from "next/cache";
 import type { BlogPost } from "@/lib/types";
 import { BookOpen, Inbox } from "lucide-react";
@@ -15,6 +15,7 @@ export const metadata = {
 
 async function createPost(formData: FormData) {
   "use server";
+  const { supabase } = await requireAdmin();
   const title = formData.get("title") as string | null;
   const slug = formData.get("slug") as string | null;
   const excerpt = formData.get("excerpt") as string | null;
@@ -24,7 +25,6 @@ async function createPost(formData: FormData) {
 
   if (!title?.trim() || !slug?.trim() || !body?.trim()) return;
 
-  const supabase = await createClient();
   await supabase.from("blog_posts").insert({
     title: title.trim(),
     slug: slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, ""),
@@ -42,7 +42,7 @@ async function createPost(formData: FormData) {
 
 async function updatePostStatus(id: number, newStatus: "draft" | "published") {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   const updates: Record<string, unknown> = { status: newStatus };
   if (newStatus === "published") {
     updates.published_at = new Date().toISOString();
@@ -56,7 +56,7 @@ async function updatePostStatus(id: number, newStatus: "draft" | "published") {
 
 async function deletePost(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   await supabase.from("blog_posts").delete().eq("id", id);
   revalidatePath("/admin/blog");
   revalidatePath("/blog");
@@ -80,7 +80,7 @@ function formatDate(iso: string): string {
 // ----------------------------------------------------------------
 
 export default async function AdminBlogPage() {
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   const { data, count } = await supabase
     .from("blog_posts")
@@ -395,6 +395,7 @@ export default async function AdminBlogPage() {
                           <form
                             action={async () => {
                               "use server";
+                              await requireAdmin();
                               const newStatus = post.status === "published" ? "draft" : "published";
                               await updatePostStatus(post.id, newStatus);
                             }}
@@ -425,6 +426,7 @@ export default async function AdminBlogPage() {
                           <form
                             action={async () => {
                               "use server";
+                              await requireAdmin();
                               await deletePost(post.id);
                             }}
                           >

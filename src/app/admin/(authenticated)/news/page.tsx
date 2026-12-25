@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/require-admin";
 import { revalidatePath } from "next/cache";
 import type { NewsItem } from "@/lib/types";
 import { Newspaper, Inbox } from "lucide-react";
@@ -15,12 +15,12 @@ export const metadata = {
 
 async function createNews(formData: FormData) {
   "use server";
+  const { supabase } = await requireAdmin();
   const title = formData.get("title") as string | null;
   const body = formData.get("body") as string | null;
 
   if (!title?.trim() || !body?.trim()) return;
 
-  const supabase = await createClient();
   await supabase.from("news").insert({
     title: title.trim(),
     body: body.trim(),
@@ -33,7 +33,7 @@ async function createNews(formData: FormData) {
 
 async function deleteNews(id: number) {
   "use server";
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
   await supabase.from("news").delete().eq("id", id);
   revalidatePath("/admin/news");
   revalidatePath("/admin");
@@ -57,7 +57,7 @@ function formatDate(iso: string): string {
 // ----------------------------------------------------------------
 
 export default async function AdminNewsPage() {
-  const supabase = await createClient();
+  const { supabase } = await requireAdmin();
 
   const { data, count } = await supabase
     .from("news")
@@ -281,6 +281,7 @@ export default async function AdminNewsPage() {
                         <form
                           action={async () => {
                             "use server";
+                            await requireAdmin();
                             await deleteNews(item.id);
                           }}
                         >

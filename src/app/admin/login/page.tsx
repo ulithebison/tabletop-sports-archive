@@ -1,15 +1,23 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { use, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-export default function AdminLoginPage() {
+export default function AdminLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
   const router = useRouter();
+  // Set by requireAdmin() when a signed-in user is not in the admins table
+  const notAdmin = use(searchParams).error === "not-admin";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const message =
+    error ?? (notAdmin ? "This account does not have admin access." : null);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -153,7 +161,7 @@ export default function AdminLoginPage() {
             </div>
 
             {/* Error message */}
-            {error && (
+            {message && (
               <div
                 className="px-3 py-2.5 rounded text-sm"
                 style={{
@@ -162,7 +170,7 @@ export default function AdminLoginPage() {
                   color: "var(--raw-red-300)",
                 }}
               >
-                {error}
+                {message}
               </div>
             )}
 
